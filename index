@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FASTMIT 應援助理服務中心</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    :root {
+      --primary: #0f4c81;
+      --primary-light: #e8f1fa;
+      --accent: #00a878;
+      --gold: #d97706;
+      --bg: #f3f6fa;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 32px; }
+    .header {
+      background: linear-gradient(135deg, #0b3963, #1565a8);
+      color: #fff;
+      padding: 20px 18px 26px;
+      border-bottom-left-radius: 22px;
+      border-bottom-right-radius: 22px;
+    }
+    .header .org { font-size: 12px; opacity: 0.85; letter-spacing: 0.5px; }
+    .header h1 { font-size: 20px; margin-top: 4px; font-weight: 700; }
+    .header .sub { font-size: 13px; opacity: 0.9; margin-top: 6px; }
+
+    .container { padding: 0 14px; margin-top: -16px; }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 4px 14px rgba(15, 76, 129, 0.08);
+      margin-bottom: 14px;
+    }
+    .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .progress-title { font-size: 14px; font-weight: 700; color: var(--primary); }
+    .progress-badge { background: var(--primary-light); color: var(--primary); font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; }
+    .bar-bg { width: 100%; height: 10px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #1565a8, #00a878); width: 0%; transition: width 0.5s ease; }
+    .progress-hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .stat-box { background: #f8fafc; border-radius: 12px; padding: 12px 6px; border: 1px solid #e2e8f0; }
+    .stat-num { font-size: 20px; font-weight: 800; color: var(--primary); }
+    .stat-label { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .reward-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .reward-box { border-radius: 12px; padding: 12px; }
+    .reward-money { background: #ecfdf5; border: 1px solid #a7f3d0; }
+    .reward-gift { background: #fffbeb; border: 1px solid #fde68a; }
+    .reward-label { font-size: 12px; color: var(--muted); }
+    .reward-val { font-size: 18px; font-weight: 800; margin-top: 4px; }
+    .reward-money .reward-val { color: var(--accent); }
+    .reward-gift .reward-val { color: var(--gold); font-size: 15px; }
+
+    .sec-title { font-size: 15px; font-weight: 700; color: var(--primary); margin-bottom: 10px; display: flex; justify-content: space-between; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
+    td { padding: 10px 6px; border-bottom: 1px solid #f1f5f9; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+    .tag-online { background: #e0f2fe; color: #0369a1; }
+    .tag-offline { background: #dcfce7; color: #15803d; }
+    .tag-other { background: #f3e8ff; color: #7e22ce; }
+
+    /* 綁定表單 */
+    .input-group { margin-bottom: 12px; }
+    .input-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    .input-group input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; }
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 12px;
+      background: var(--primary); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.6; }
+    .hidden { display: none; }
+    .demo-banner { background: #e0f2fe; color: #0369a1; font-size: 12px; text-align: center; padding: 6px; }
+  </style>
+</head>
+<body>
+  <div id="demoBanner" class="demo-banner hidden">測試連線模式（已連接 Railway n8n，填入 LIFF_ID 後自動綁定個人 LINE 帳號）</div>
+
+  <div class="header">
+    <div class="org">FASTMIT / AHIA 亞太健康產業研究院</div>
+    <h1 id="userName">載入中...</h1>
+    <div class="sub">應援助理任務・出席・津貼查詢中心</div>
+  </div>
+
+  <div class="container">
+    <!-- 首次綁定區塊 -->
+    <div id="bindCard" class="card hidden">
+      <div class="sec-title">首次使用：助理身分綁定</div>
+      <div class="input-group">
+        <label>助理姓名</label>
+        <input type="text" id="bindName" placeholder="請輸入完整姓名（例如：李苙僑）" />
+      </div>
+      <div class="input-group">
+        <label>手機末四碼</label>
+        <input type="tel" id="bindPhone" maxlength="4" placeholder="請輸入登記的手機末四碼" />
+      </div>
+      <button class="btn" id="bindBtn" onclick="submitBind()">確認綁定並查詢</button>
+    </div>
+
+    <!-- 主儀表板 -->
+    <div id="dashboard">
+      <div class="card">
+        <div class="progress-header">
+          <span class="progress-title">本月集滿出席進度</span>
+          <span class="progress-badge" id="progressText">0 / 8 次</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="progressBar"></div></div>
+        <div class="progress-hint" id="progressHint">累積出席達標即可解鎖對應津貼與贈品獎勵</div>
+      </div>
+
+      <div class="card">
+        <div class="grid-3">
+          <div class="stat-box">
+            <div class="stat-num" id="onlineCount">0</div>
+            <div class="stat-label">線上課程</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="offlineCount">0</div>
+            <div class="stat-label">線下會議</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="otherCount">0</div>
+            <div class="stat-label">其他任務</div>
+          </div>
+        </div>
+
+        <div class="reward-row">
+          <div class="reward-box reward-money">
+            <div class="reward-label">目前達標津貼</div>
+            <div class="reward-val" id="allowanceVal">0 元</div>
+          </div>
+          <div class="reward-box reward-gift">
+            <div class="reward-label">已解鎖贈品獎勵</div>
+            <div class="reward-val" id="giftVal">尚未達標</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">
+          <span>出席與任務明細</span>
+          <span style="font-size:12px; color:#64748b;" id="totalBadge">共 0 筆</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>任務類別</th>
+              <th>項目說明</th>
+            </tr>
+          </thead>
+          <tbody id="recordBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== 系統設定區 ======
+    const LIFF_ID = ""; // 取得 LINE LIFF ID 後貼在雙引號內
+    const N8N_WEBHOOK_URL = "https://primary-production-5317642b.up.railway.app/webhook/fastmit-assistant";
+    const TARGET_GOAL = 8; // 滿額目標次數（可依領導規定調整）
+    // ========================
+
+    let currentLineId = "";
+
+    async function init() {
+      // 尚未填入 LIFF_ID 時，使用測試用 ID 直接打 Railway Webhook 驗證資料連線
+      if (!LIFF_ID) {
+        document.getElementById("demoBanner").classList.remove("hidden");
+        currentLineId = "TEST_USER_001";
+        await fetchAssistantData();
+        return;
+      }
+
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        const profile = await liff.getProfile();
+        currentLineId = profile.userId;
+        await fetchAssistantData();
+      } catch (err) {
+        alert("LIFF 初始化失敗：" + err.message);
+      }
+    }
+
+    async function fetchAssistantData() {
+      try {
+        const res = await fetch(N8N_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "liff", action: "query", lineId: currentLineId })
+        });
+        const data = await res.json();
+        if (data.needBind) {
+          document.getElementById("userName").textContent = "歡迎加入 FASTMIT";
+          document.getElementById("dashboard").classList.add("hidden");
+          document.getElementById("bindCard").classList.remove("hidden");
+          return;
+        }
+        renderDashboard(data);
+      } catch (err) {
+        document.getElementById("userName").textContent = "連線異常";
+        alert("無法連線至 n8n 伺服器，請確認流程已啟用（Active）：\n" + err.message);
+      }
+    }
+
+    async function submitBind() {
+      const name = document.getElementById("bindName").value.trim();
+      const phoneLast4 = document.getElementById("bindPhone").value.trim();
+      if (!name || phoneLast4.length !== 4) {
+        alert("請輸入完整姓名與 4 碼手機號碼");
+        return;
+      }
+      const btn = document.getElementById("bindBtn");
+      btn.disabled = true;
+      btn.textContent = "綁定中...";
+
+      try {
+        const res = await fetch(N8N_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "liff", action: "bind", lineId: currentLineId, name, phoneLast4 })
+        });
+        const result = await res.json();
+        btn.disabled = false;
+        btn.textContent = "確認綁定並查詢";
+
+        if (!result.ok) {
+          alert(result.message);
+          return;
+        }
+        document.getElementById("bindCard").classList.add("hidden");
+        document.getElementById("dashboard").classList.remove("hidden");
+        await fetchAssistantData();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "確認綁定並查詢";
+        alert("綁定請求失敗：" + err.message);
+      }
+    }
+
+    function renderDashboard(data) {
+      const p = data.profile;
+      document.getElementById("userName").textContent = `您好，${p.name}`;
+      document.getElementById("onlineCount").textContent = p.onlineCount;
+      document.getElementById("offlineCount").textContent = p.offlineCount;
+      document.getElementById("otherCount").textContent = p.otherCount;
+      document.getElementById("allowanceVal").textContent = `${p.allowance.toLocaleString()} 元`;
+      document.getElementById("giftVal").textContent = p.gift;
+
+      const pct = Math.min(100, Math.round((p.totalCount / TARGET_GOAL) * 100));
+      document.getElementById("progressText").textContent = `${p.totalCount} / ${TARGET_GOAL} 次`;
+      document.getElementById("progressBar").style.width = `${pct}%`;
+      document.getElementById("progressHint").textContent =
+        p.totalCount >= TARGET_GOAL
+          ? "🎉 恭喜已達成滿額門檻，解鎖最高津貼與贈品！"
+          : `再累積 ${TARGET_GOAL - p.totalCount} 次出席即可解鎖滿額獎勵`;
+
+      const tbody = document.getElementById("recordBody");
+      const list = data.records || [];
+      document.getElementById("totalBadge").textContent = `共 ${list.length} 筆`;
+      tbody.innerHTML = list.length
+        ? list.map(r => {
+            const cls = r.category === "線上課程" ? "tag-online" : r.category === "線下會議" ? "tag-offline" : "tag-other";
+            return `<tr>
+              <td>${r.date}</td>
+              <td><span class="tag ${cls}">${r.category}</span></td>
+              <td>${r.note || "-"}</td>
+            </tr>`;
+          }).join("")
+        : `<tr><td colspan="3" style="text-align:center;color:#94a3b8;">尚無出席紀錄</td></tr>`;
+    }
+
+    init();
+  </script>
+</body>
+</html>
