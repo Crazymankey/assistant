@@ -77,12 +77,9 @@
     }
     .btn:disabled { opacity: 0.6; }
     .hidden { display: none; }
-    .demo-banner { background: #e0f2fe; color: #0369a1; font-size: 12px; text-align: center; padding: 6px; }
   </style>
 </head>
 <body>
-  <div id="demoBanner" class="demo-banner hidden">測試連線模式（已連接 Railway n8n，填入 LIFF_ID 後自動綁定個人 LINE 帳號）</div>
-
   <div class="header">
     <div class="org">FASTMIT / AHIA 亞太健康產業研究院</div>
     <h1 id="userName">載入中...</h1>
@@ -164,7 +161,7 @@
 
   <script>
     // ====== 系統設定區 ======
-    const LIFF_ID = ""; // 取得 LINE LIFF ID 後貼在雙引號內
+    const LIFF_ID = "2013045180-cEQncLV7";
     const N8N_WEBHOOK_URL = "https://primary-production-5317642b.up.railway.app/webhook/fastmit-assistant";
     const TARGET_GOAL = 8; // 滿額目標次數（可依領導規定調整）
     // ========================
@@ -172,14 +169,6 @@
     let currentLineId = "";
 
     async function init() {
-      // 尚未填入 LIFF_ID 時，使用測試用 ID 直接打 Railway Webhook 驗證資料連線
-      if (!LIFF_ID) {
-        document.getElementById("demoBanner").classList.remove("hidden");
-        currentLineId = "TEST_USER_001";
-        await fetchAssistantData();
-        return;
-      }
-
       try {
         await liff.init({ liffId: LIFF_ID });
         if (!liff.isLoggedIn()) {
@@ -190,7 +179,8 @@
         currentLineId = profile.userId;
         await fetchAssistantData();
       } catch (err) {
-        alert("LIFF 初始化失敗：" + err.message);
+        document.getElementById("userName").textContent = "驗證異常";
+        alert("LIFF 初始化失敗，請確認網址與 LIFF 設定一致：\n" + err.message);
       }
     }
 
