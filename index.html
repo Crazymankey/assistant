@@ -58,7 +58,7 @@
     .reward-money .reward-val { color: var(--accent); }
     .reward-gift .reward-val { color: var(--gold); font-size: 15px; }
 
-    .sec-title { font-size: 15px; font-weight: 700; color: var(--primary); margin-bottom: 10px; display: flex; justify-content: space-between; }
+    .sec-title { font-size: 15px; font-weight: 700; color: var(--primary); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
     td { padding: 10px 6px; border-bottom: 1px solid #f1f5f9; }
@@ -67,14 +67,17 @@
     .tag-offline { background: #dcfce7; color: #15803d; }
     .tag-other { background: #f3e8ff; color: #7e22ce; }
 
-    /* 綁定表單 */
+    /* 表單元件 */
     .input-group { margin-bottom: 12px; }
     .input-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
-    .input-group input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; }
+    .input-group input, .input-group select {
+      width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff;
+    }
     .btn {
       width: 100%; padding: 12px; border: none; border-radius: 12px;
       background: var(--primary); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
     }
+    .btn-accent { background: var(--accent); }
     .btn:disabled { opacity: 0.6; }
     .hidden { display: none; }
   </style>
@@ -140,6 +143,27 @@
         </div>
       </div>
 
+      <!-- 新增：線上登記出席區塊 -->
+      <div class="card">
+        <div class="sec-title">
+          <span>登記今日出席</span>
+          <span style="font-size:12px; color:#00a878;">自動寫入出席明細</span>
+        </div>
+        <div class="input-group">
+          <label>任務類別</label>
+          <select id="checkinCategory">
+            <option value="線上課程">線上課程</option>
+            <option value="線下會議">線下會議</option>
+            <option value="其他任務">其他任務</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>項目說明</label>
+          <input type="text" id="checkinNote" placeholder="例如：週三 Zoom 線上陪跑值班" />
+        </div>
+        <button class="btn btn-accent" id="checkinBtn" onclick="submitCheckin()">送出出席登記</button>
+      </div>
+
       <div class="card">
         <div class="sec-title">
           <span>出席與任務明細</span>
@@ -163,7 +187,7 @@
     // ====== 系統設定區 ======
     const LIFF_ID = "2013045180-cEQncLV7";
     const N8N_WEBHOOK_URL = "https://primary-production-5317642b.up.railway.app/webhook/fastmit-assistant";
-    const TARGET_GOAL = 8; // 滿額目標次數（可依領導規定調整）
+    const TARGET_GOAL = 8; // 滿額目標次數
     // ========================
 
     let currentLineId = "";
@@ -240,22 +264,75 @@
       }
     }
 
-    function renderDashboard(data) {
-      const p = data.profile;
-      document.getElementById("userName").textContent = `您好，${p.name}`;
-      document.getElementById("onlineCount").textContent = p.onlineCount;
-      document.getElementById("offlineCount").textContent = p.offlineCount;
-      document.getElementById("otherCount").textContent = p.otherCount;
-      document.getElementById("allowanceVal").textContent = `${p.allowance.toLocaleString()} 元`;
-      document.getElementById("giftVal").textContent = p.gift;
+    async function submitCheckin() {
+      const category = document.getElementById("checkinCategory").value;
+      const note = document.getElementById("checkinNote").value.trim();
+      if (!note) {
+        alert("請輸入項目說明（例如：週三 Zoom 線上陪跑）");
+        return;
+      }
 
-      const pct = Math.min(100, Math.round((p.totalCount / TARGET_GOAL) * 100));
-      document.getElementById("progressText").textContent = `${p.totalCount} / ${TARGET_GOAL} 次`;
+      const btn = document.getElementById("checkinBtn");
+      btn.disabled = true;
+      btn.textContent = "寫入登記中...";
+
+      try {
+        const res = await fetch(N8N_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: "liff",
+            action: "checkin",
+            lineId: currentLineId,
+            category,
+            note
+          })
+        });
+        const result = await res.json();
+        btn.disabled = false;
+        btn.textContent = "送出出席登記";
+
+        if (!result.ok) {
+          alert(result.message || "登記失敗，請稍後再試");
+          return;
+        }
+
+        document.getElementById("checkinNote").value = "";
+        alert("✅ 出席登記成功，已寫入出席明細！");
+        await fetchAssistantData();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "送出出席登記";
+        alert("登記請求失敗：" + err.message);
+      }
+    }
+
+    function renderDashboard(data) {
+      const info = data.assistant || data.profile || {};
+      const st = data.stats || data.profile || {};
+
+      const name = info.name || "應援助理";
+      const onlineCount = Number(st.online ?? st.onlineCount ?? 0);
+      const offlineCount = Number(st.offline ?? st.offlineCount ?? 0);
+      const otherCount = Number(st.other ?? st.otherCount ?? 0);
+      const totalCount = Number(st.total ?? st.totalCount ?? (onlineCount + offlineCount + otherCount));
+      const allowance = Number(st.allowance ?? 0);
+      const gift = st.gift || "尚未達標";
+
+      document.getElementById("userName").textContent = `您好，${name}`;
+      document.getElementById("onlineCount").textContent = onlineCount;
+      document.getElementById("offlineCount").textContent = offlineCount;
+      document.getElementById("otherCount").textContent = otherCount;
+      document.getElementById("allowanceVal").textContent = `${allowance.toLocaleString()} 元`;
+      document.getElementById("giftVal").textContent = gift;
+
+      const pct = Math.min(100, Math.round((totalCount / TARGET_GOAL) * 100));
+      document.getElementById("progressText").textContent = `${totalCount} / ${TARGET_GOAL} 次`;
       document.getElementById("progressBar").style.width = `${pct}%`;
       document.getElementById("progressHint").textContent =
-        p.totalCount >= TARGET_GOAL
+        totalCount >= TARGET_GOAL
           ? "🎉 恭喜已達成滿額門檻，解鎖最高津貼與贈品！"
-          : `再累積 ${TARGET_GOAL - p.totalCount} 次出席即可解鎖滿額獎勵`;
+          : `再累積 ${TARGET_GOAL - totalCount} 次出席即可解鎖滿額獎勵`;
 
       const tbody = document.getElementById("recordBody");
       const list = data.records || [];
