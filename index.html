@@ -10,6 +10,7 @@
       --primary: #0f4c81;
       --primary-light: #e8f1fa;
       --accent: #00a878;
+      --zoom-blue: #2d8cff;
       --gold: #d97706;
       --bg: #f3f6fa;
       --card: #ffffff;
@@ -37,6 +38,45 @@
       box-shadow: 0 4px 14px rgba(15, 76, 129, 0.08);
       margin-bottom: 14px;
     }
+
+    /* Zoom 一鍵打卡進教室卡片 */
+    .zoom-card {
+      background: linear-gradient(135deg, #eff6ff, #dbeafe);
+      border: 1.5px solid #93c5fd;
+    }
+    .zoom-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #1e40af;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+    .btn-zoom {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1d4ed8, #2d8cff);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(45, 140, 255, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-zoom:disabled { opacity: 0.65; }
+    .zoom-subhint {
+      font-size: 12px;
+      color: #475569;
+      margin-top: 8px;
+      text-align: center;
+    }
+
     .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .progress-title { font-size: 14px; font-weight: 700; color: var(--primary); }
     .progress-badge { background: var(--primary-light); color: var(--primary); font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; }
@@ -106,6 +146,18 @@
 
     <!-- 主儀表板 -->
     <div id="dashboard">
+      <!-- 一鍵打卡進入 Zoom 教室 -->
+      <div class="card zoom-card">
+        <div class="zoom-meta">
+          <span>🎥 直播平台：Zoom</span>
+          <span>課程 ID：730-370-9471</span>
+        </div>
+        <button class="btn-zoom" id="zoomCheckinBtn" onclick="checkinAndJoinZoom()">
+          進入 Zoom 教室（自動完成出席打卡）
+        </button>
+        <div class="zoom-subhint" id="zoomStatusHint">點擊按鈕將自動登記「線上課程」並跳轉開啟 Zoom</div>
+      </div>
+
       <div class="card">
         <div class="progress-header">
           <span class="progress-title">本月集滿出席進度</span>
@@ -143,23 +195,23 @@
         </div>
       </div>
 
-      <!-- 新增：線上登記出席區塊 -->
+      <!-- 其他任務 / 手動補登出席區塊 -->
       <div class="card">
         <div class="sec-title">
-          <span>登記今日出席</span>
-          <span style="font-size:12px; color:#00a878;">自動寫入出席明細</span>
+          <span>其他任務 / 手動登記出席</span>
+          <span style="font-size:12px; color:#00a878;">線下或專案任務</span>
         </div>
         <div class="input-group">
           <label>任務類別</label>
           <select id="checkinCategory">
-            <option value="線上課程">線上課程</option>
             <option value="線下會議">線下會議</option>
             <option value="其他任務">其他任務</option>
+            <option value="線上課程">線上課程</option>
           </select>
         </div>
         <div class="input-group">
           <label>項目說明</label>
-          <input type="text" id="checkinNote" placeholder="例如：週三 Zoom 線上陪跑值班" />
+          <input type="text" id="checkinNote" placeholder="例如：台北線下說明會支援" />
         </div>
         <button class="btn btn-accent" id="checkinBtn" onclick="submitCheckin()">送出出席登記</button>
       </div>
@@ -188,9 +240,16 @@
     const LIFF_ID = "2013045180-cEQncLV7";
     const N8N_WEBHOOK_URL = "https://primary-production-5317642b.up.railway.app/webhook/fastmit-assistant";
     const TARGET_GOAL = 8; // 滿額目標次數
+    const ZOOM_URL = "https://zoom.us/j/7303709471";
+    const ZOOM_NOTE = "Zoom 線上課程陪跑 (ID: 730-370-9471)";
     // ========================
 
     let currentLineId = "";
+    let cachedRecords = [];
+
+    function getTodayStrTW() {
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date());
+    }
 
     async function init() {
       try {
@@ -264,11 +323,64 @@
       }
     }
 
+    // 一鍵打卡並跳轉 Zoom
+    async function checkinAndJoinZoom() {
+      const btn = document.getElementById("zoomCheckinBtn");
+      const hint = document.getElementById("zoomStatusHint");
+      const today = getTodayStrTW();
+
+      // 檢查今日是否已登記過同一堂 Zoom 課程（避免斷線重連重複刷次數）
+      const alreadyCheckedIn = cachedRecords.some(
+        r => r.date === today && r.category === "線上課程" && (r.note || "").includes("730-370-9471")
+      );
+
+      if (alreadyCheckedIn) {
+        hint.textContent = "✅ 今日已完成打卡，正在為您開啟 Zoom...";
+        window.location.href = ZOOM_URL;
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "⏳ 正在自動登記出席並開啟教室...";
+
+      try {
+        const res = await fetch(N8N_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: "liff",
+            action: "checkin",
+            lineId: currentLineId,
+            category: "線上課程",
+            note: ZOOM_NOTE
+          })
+        });
+        const result = await res.json();
+
+        if (!result.ok) {
+          btn.disabled = false;
+          btn.textContent = "進入 Zoom 教室（自動完成打卡）";
+          alert(result.message || "自動打卡失敗，請稍後再試");
+          return;
+        }
+
+        hint.textContent = "✅ 出席已自動寫入明細！正在開啟 Zoom...";
+        btn.textContent = "✅ 已打卡，跳轉 Zoom 中...";
+        await fetchAssistantData();
+        window.location.href = ZOOM_URL;
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "進入 Zoom 教室（自動完成打卡）";
+        alert("連線異常，但將為您開啟 Zoom：\n" + err.message);
+        window.location.href = ZOOM_URL;
+      }
+    }
+
     async function submitCheckin() {
       const category = document.getElementById("checkinCategory").value;
       const note = document.getElementById("checkinNote").value.trim();
       if (!note) {
-        alert("請輸入項目說明（例如：週三 Zoom 線上陪跑）");
+        alert("請輸入項目說明（例如：台北線下說明會支援）");
         return;
       }
 
@@ -334,8 +446,19 @@
           ? "🎉 恭喜已達成滿額門檻，解鎖最高津貼與贈品！"
           : `再累積 ${TARGET_GOAL - totalCount} 次出席即可解鎖滿額獎勵`;
 
-      const tbody = document.getElementById("recordBody");
       const list = data.records || [];
+      cachedRecords = list;
+
+      // 若今日已透過 Zoom 按鈕打過卡，更新提示文字
+      const today = getTodayStrTW();
+      const alreadyCheckedIn = list.some(
+        r => r.date === today && r.category === "線上課程" && (r.note || "").includes("730-370-9471")
+      );
+      if (alreadyCheckedIn) {
+        document.getElementById("zoomStatusHint").textContent = "✅ 今日已登記出席（點擊可直接進入教室，不重複計次）";
+      }
+
+      const tbody = document.getElementById("recordBody");
       document.getElementById("totalBadge").textContent = `共 ${list.length} 筆`;
       tbody.innerHTML = list.length
         ? list.map(r => {
