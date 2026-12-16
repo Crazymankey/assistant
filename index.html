@@ -251,6 +251,21 @@
       return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date());
     }
 
+    function normalizeDateStr(val) {
+      if (!val) return "";
+      return String(val).trim().slice(0, 10).replace(/\//g, "-");
+    }
+
+    function hasCheckedInZoomToday(records, todayStr) {
+      const targetDate = normalizeDateStr(todayStr);
+      return records.some(
+        r =>
+          normalizeDateStr(r.date) === targetDate &&
+          r.category === "線上課程" &&
+          String(r.note || "").includes("730-370-9471")
+      );
+    }
+
     async function init() {
       try {
         await liff.init({ liffId: LIFF_ID });
@@ -310,7 +325,7 @@
         btn.textContent = "確認綁定並查詢";
 
         if (!result.ok) {
-          alert(result.message);
+          alert(result.message || "綁定失敗，請確認姓名與手機末四碼是否相符");
           return;
         }
         document.getElementById("bindCard").classList.add("hidden");
@@ -329,12 +344,7 @@
       const hint = document.getElementById("zoomStatusHint");
       const today = getTodayStrTW();
 
-      // 檢查今日是否已登記過同一堂 Zoom 課程（避免斷線重連重複刷次數）
-      const alreadyCheckedIn = cachedRecords.some(
-        r => r.date === today && r.category === "線上課程" && (r.note || "").includes("730-370-9471")
-      );
-
-      if (alreadyCheckedIn) {
+      if (hasCheckedInZoomToday(cachedRecords, today)) {
         hint.textContent = "✅ 今日已完成打卡，正在為您開啟 Zoom...";
         window.location.href = ZOOM_URL;
         return;
@@ -359,7 +369,7 @@
 
         if (!result.ok) {
           btn.disabled = false;
-          btn.textContent = "進入 Zoom 教室（自動完成打卡）";
+          btn.textContent = "進入 Zoom 教室（自動完成出席打卡）";
           alert(result.message || "自動打卡失敗，請稍後再試");
           return;
         }
@@ -449,12 +459,8 @@
       const list = data.records || [];
       cachedRecords = list;
 
-      // 若今日已透過 Zoom 按鈕打過卡，更新提示文字
       const today = getTodayStrTW();
-      const alreadyCheckedIn = list.some(
-        r => r.date === today && r.category === "線上課程" && (r.note || "").includes("730-370-9471")
-      );
-      if (alreadyCheckedIn) {
+      if (hasCheckedInZoomToday(list, today)) {
         document.getElementById("zoomStatusHint").textContent = "✅ 今日已登記出席（點擊可直接進入教室，不重複計次）";
       }
 
